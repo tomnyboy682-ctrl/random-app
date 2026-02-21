@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Random App Pro</title>
+
+<style>
+body{
+    background:#1e1e2f;
+    color:white;
+    font-family:Arial;
+    text-align:center;
+    padding:20px;
+}
+
+input,button,select{
+    padding:8px;
+    margin:5px;
+    border-radius:8px;
+    border:none;
+}
+
+button{
+    font-weight:bold;
+    cursor:pointer;
+}
+
+.wheel-container{
+    position:relative;
+    width:300px;
+    height:300px;
+    margin:20px auto;
+    display:none;
+}
+
+canvas{
+    background:white;
+    border-radius:50%;
+}
+
+.pointer{
+    position:absolute;
+    top:-15px;
+    left:50%;
+    transform:translateX(-50%);
+    font-size:30px;
+    color:yellow;
+}
+
+.result{
+    margin-top:15px;
+    font-size:20px;
+    min-height:30px;
+}
+
+.history-box{
+    background:#2a2a40;
+    padding:10px;
+    border-radius:10px;
+    margin-top:10px;
+    min-height:40px;
+}
+</style>
+</head>
+<body>
+
+<h1>🎯 RANDOM APP PRO</h1>
+
+Chế độ:
+<select id="mode" onchange="changeMode()">
+    <option value="normal">Random thường</option>
+    <option value="wheel">Vòng quay</option>
+</select>
+
+<br>
+
+Số lượng:
+<input type="number" id="count" value="8" min="1">
+
+Thời gian (giây):
+<input type="number" id="time" value="3" min="1">
+
+<br>
+<button onclick="createNumbers()">Tạo</button>
+<button onclick="start()">Bắt đầu</button>
+<button onclick="exclude()">Loại trừ</button>
+
+<div class="wheel-container" id="wheelBox">
+    <div class="pointer">▼</div>
+    <canvas id="wheel" width="300" height="300"></canvas>
+</div>
+
+<div class="result" id="result"></div>
+
+<h3>Lịch sử đã quay:</h3>
+<div class="history-box" id="history"></div>
+<button onclick="clearHistory()">Xóa lịch sử</button>
+
+<script>
+let numbers = [];
+let historyList = [];
+let currentAngle = 0;
+let spinning = false;
+
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+
+function changeMode(){
+    let mode = document.getElementById("mode").value;
+    document.getElementById("result").innerHTML="";
+    document.getElementById("wheelBox").style.display =
+        mode==="wheel" ? "block" : "none";
+}
+
+function createNumbers(){
+    let count = parseInt(document.getElementById("count").value);
+    numbers = [];
+    for(let i=1;i<=count;i++){
+        numbers.push(i);
+    }
+    currentAngle = 0;
+    drawWheel();
+    document.getElementById("result").innerHTML="";
+}
+
+/* RANDOM THƯỜNG */
+function randomNormal(){
+    let time = parseInt(document.getElementById("time").value)*1000;
+    let startTime = Date.now();
+    let finalNumber;
+
+    function animate(){
+        let now = Date.now();
+        let progress = now - startTime;
+
+        let rand = numbers[Math.floor(Math.random()*numbers.length)];
+        finalNumber = rand;
+
+        document.getElementById("result").innerHTML = "Đang chọn: " + rand;
+
+        if(progress < time){
+            requestAnimationFrame(animate);
+        }else{
+            document.getElementById("result").innerHTML =
+                "🎉 Chúc mừng số " + finalNumber + " đã được chọn!";
+            addToHistory(finalNumber);
+        }
+    }
+    animate();
+}
+
+/* VẼ VÒNG */
+function drawWheel(){
+    if(numbers.length===0) return;
+
+    let size = numbers.length;
+    let slice = 2*Math.PI/size;
+
+    ctx.clearRect(0,0,300,300);
+
+    for(let i=0;i<size;i++){
+        ctx.beginPath();
+        ctx.moveTo(150,150);
+        ctx.arc(150,150,140,i*slice,(i+1)*slice);
+        ctx.fillStyle = i%2==0 ? "#ff6b6b" : "#4ecdc4";
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(150,150);
+        ctx.rotate(i*slice + slice/2);
+        ctx.textAlign="right";
+        ctx.fillStyle="white";
+        ctx.font="bold 16px Arial";
+        ctx.fillText(numbers[i],130,5);
+        ctx.restore();
+    }
+}
+
+/* QUAY CHUẨN KHÔNG LỆCH */
+function spin(){
+    if(spinning || numbers.length===0) return;
+    spinning = true;
+
+    let spinTime = parseInt(document.getElementById("time").value) * 1000;
+    let start = null;
+
+    let slice = 2*Math.PI / numbers.length;
+    let winnerIndex = Math.floor(Math.random() * numbers.length);
+
+    let targetAngle =
+        (3*Math.PI/2) - (winnerIndex * slice) - slice/2;
+
+    let extraSpin = 6 * 2 * Math.PI;
+
+    let startAngle = currentAngle;
+    let totalRotation =
+        extraSpin + targetAngle - (currentAngle % (2*Math.PI));
+
+    function animate(timestamp){
+        if(!start) start = timestamp;
+        let progress = timestamp - start;
+
+        let percent = progress / spinTime;
+        if(percent > 1) percent = 1;
+
+        let ease = 1 - Math.pow(1 - percent, 3);
+
+        currentAngle = startAngle + totalRotation * ease;
+        drawRotated();
+
+        if(percent < 1){
+            requestAnimationFrame(animate);
+        }else{
+            spinning = false;
+            currentAngle = startAngle + totalRotation;
+            drawRotated();
+
+            let winner = numbers[winnerIndex];
+            document.getElementById("result").innerHTML =
+                "🎉 Chúc mừng số " + winner + " đã được chọn!";
+            addToHistory(winner);
+        }
+    }
+    requestAnimationFrame(animate);
+}
+
+function drawRotated(){
+    ctx.clearRect(0,0,300,300);
+    ctx.save();
+    ctx.translate(150,150);
+    ctx.rotate(currentAngle);
+    ctx.translate(-150,-150);
+    drawWheel();
+    ctx.restore();
+}
+
+function start(){
+    if(numbers.length===0) return;
+    let mode = document.getElementById("mode").value;
+    if(mode==="normal") randomNormal();
+    else spin();
+}
+
+/* LỊCH SỬ */
+function addToHistory(number){
+    historyList.push(number);
+    document.getElementById("history").innerHTML =
+        historyList.join(" - ");
+}
+
+function clearHistory(){
+    historyList = [];
+    document.getElementById("history").innerHTML = "";
+}
+
+/* LOẠI TRỪ */
+function exclude(){
+    let text = document.getElementById("result").innerText;
+    if(!text) return;
+    let num = parseInt(text.match(/\d+/)[0]);
+    numbers = numbers.filter(n=>n!==num);
+    drawWheel();
+    document.getElementById("result").innerHTML="";
+}
+</script>
+
+</body>
+</html>
